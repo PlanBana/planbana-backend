@@ -1,5 +1,6 @@
 package com.planbana.backend.auth.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
@@ -10,7 +11,8 @@ public class AuthDtos {
     public String displayName;
   }
   public static class LoginRequest {
-    @Email public String email;
+    @JsonAlias("email")
+    @NotBlank public String identifier;
     @NotBlank public String password;
   }
   public static class RefreshRequest {

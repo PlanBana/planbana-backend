@@ -14,6 +14,7 @@ This project provides the backend for your Netlify-hosted frontend.
 1. Ensure Java 21 and Maven are installed.
 2. Start MongoDB locally or with Docker (`docker-compose up -d mongo mongo-express`).
 3. Configure `application.yml` (JWT secret, mail host, allowed origins).
+   For a local bootstrap admin, set both `BOOTSTRAP_ADMIN_PHONE` and `BOOTSTRAP_ADMIN_PASSWORD` in the environment. The password is not logged.
 4. Run:
    ```bash
    mvn spring-boot:run

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -79,10 +80,12 @@ public class AuthController {
 
   @PostMapping("/login")
   public ResponseEntity<?> login(@Valid @RequestBody AuthDtos.LoginRequest req, HttpServletResponse res) {
-    authManager.authenticate(new UsernamePasswordAuthenticationToken(req.email, req.password));
-    User u = users.findByEmail(req.email).orElseThrow();
-    String access = jwt.generateAccess(u.getEmail(), Map.of("roles", u.getRoles()));
-    String refresh = jwt.generateRefresh(u.getEmail());
+    String identifier = req.identifier.trim();
+    authManager.authenticate(new UsernamePasswordAuthenticationToken(identifier, req.password));
+    User u = findUserByIdentifier(identifier);
+    String subject = canonicalIdentifier(u);
+    String access = jwt.generateAccess(subject, u.getRoles(), u.getTokenVersion());
+    String refresh = jwt.generateRefresh(subject);
     Cookie cookie = new Cookie("access_token", access);
     cookie.setPath("/");
     cookie.setHttpOnly(true);
@@ -97,8 +100,8 @@ public class AuthController {
       return ResponseEntity.badRequest().body(Map.of("error", "Invalid refresh token"));
     }
     String username = jwt.getUsername(req.refreshToken);
-    User u = users.findByEmail(username).orElseThrow();
-    String access = jwt.generateAccess(u.getEmail(), Map.of("roles", u.getRoles()));
+    User u = findUserByIdentifier(username);
+    String access = jwt.generateAccess(canonicalIdentifier(u), u.getRoles(), u.getTokenVersion());
     Cookie cookie = new Cookie("access_token", access);
     cookie.setPath("/");
     cookie.setHttpOnly(true);
@@ -114,6 +117,17 @@ public class AuthController {
     cookie.setMaxAge(0);
     res.addCookie(cookie);
     return ResponseEntity.ok(Map.of("message", "logged out"));
+  }
+
+  private User findUserByIdentifier(String identifier) {
+    String normalizedIdentifier = identifier.trim();
+    return users.findByPhone(normalizedIdentifier)
+        .or(() -> users.findByEmail(normalizedIdentifier.toLowerCase(Locale.ROOT)))
+        .orElseThrow();
+  }
+
+  private String canonicalIdentifier(User user) {
+    return user.getPhone() != null ? user.getPhone() : user.getEmail();
   }
 
   @PostMapping("/request-password-reset")

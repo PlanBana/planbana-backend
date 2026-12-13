@@ -107,10 +107,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     // 🔹 Extract data from token
-    String phone = jwtService.getUsername(token);
+    String identifier = jwtService.getUsername(token);
     Integer tokenTv = jwtService.getTokenVersion(token);
 
-    User user = userRepo.findByPhone(phone).orElse(null);
+    User user = userRepo.findByPhone(identifier)
+        .or(() -> userRepo.findByEmail(identifier.toLowerCase(Locale.ROOT)))
+        .orElse(null);
 
     // 🔥 HARD BLOCK CHECK (logout from all devices)
     if (user == null ||
@@ -140,7 +142,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         .map(SimpleGrantedAuthority::new)
         .toList();
 
-    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(phone, null, authorities);
+    String canonicalIdentifier = user.getPhone() != null ? user.getPhone() : user.getEmail();
+    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+        canonicalIdentifier, null, authorities);
 
     SecurityContextHolder.getContext().setAuthentication(authToken);
 

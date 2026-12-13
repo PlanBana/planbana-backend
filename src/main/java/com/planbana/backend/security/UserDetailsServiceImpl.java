@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Service
@@ -20,12 +21,15 @@ public class UserDetailsServiceImpl implements UserDetailsService {
   }
 
   @Override
-  public UserDetails loadUserByUsername(String phone) throws UsernameNotFoundException {
-    User u = repo.findByPhone(phone)
-        .orElseThrow(() -> new UsernameNotFoundException("User not found with phone: " + phone));
+  public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
+    String normalizedIdentifier = identifier.trim();
+    User u = repo.findByPhone(normalizedIdentifier)
+        .or(() -> repo.findByEmail(normalizedIdentifier.toLowerCase(Locale.ROOT)))
+        .orElseThrow(() -> new UsernameNotFoundException(
+            "User not found with the supplied login identifier"));
 
     return new org.springframework.security.core.userdetails.User(
-        u.getPhone(),
+        u.getPhone() != null ? u.getPhone() : u.getEmail(),
         u.getPasswordHash(),
         u.getRoles().stream()
             .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
