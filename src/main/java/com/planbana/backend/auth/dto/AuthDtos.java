@@ -19,6 +19,9 @@ public class AuthDtos {
     @NotBlank public String firebaseIdToken;
     @NotBlank public String password;
   }
+  public static class CheckPhoneRequest {
+    @NotBlank public String firebaseIdToken;
+  }
   public static class LoginStatusRequest {
     @NotBlank public String phone;
   }

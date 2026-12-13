@@ -151,6 +151,37 @@ public class AuthController {
         "refreshToken", refresh));
   }
 
+  @PostMapping("/check-phone")
+  public ResponseEntity<?> checkPhone(@Valid @RequestBody AuthDtos.CheckPhoneRequest req) {
+    String firebaseUid;
+    String phone;
+    try {
+      FirebaseAuth firebase = FirebaseAuth.getInstance();
+      FirebaseToken token = firebase.verifyIdToken(req.firebaseIdToken);
+      firebaseUid = token.getUid();
+      phone = normalizePhone(firebase.getUser(firebaseUid).getPhoneNumber());
+    } catch (FirebaseAuthException exception) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("error", "Firebase ID token is invalid or expired."));
+    }
+
+    if (phone == null || phone.isEmpty()) {
+      return ResponseEntity.badRequest()
+          .body(Map.of("error", "Firebase account has no phone number."));
+    }
+
+    if (users.findByPhone(phone).isPresent()) {
+      return ResponseEntity.ok(Map.of(
+          "status", "LOGIN_REQUIRED",
+          "phone", phone));
+    }
+
+    return ResponseEntity.ok(Map.of(
+        "status", "REGISTER_REQUIRED",
+        "phone", phone,
+        "firebaseUid", firebaseUid));
+  }
+
   @PostMapping("/login-status")
   public ResponseEntity<?> loginStatus(@Valid @RequestBody AuthDtos.LoginStatusRequest req) {
     String phone = normalizePhone(req.phone);
