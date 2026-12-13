@@ -15,6 +15,13 @@ public class AuthDtos {
     @NotBlank public String identifier;
     @NotBlank public String password;
   }
+  public static class FirebaseLoginRequest {
+    @NotBlank public String firebaseIdToken;
+    @NotBlank public String password;
+  }
+  public static class LoginStatusRequest {
+    @NotBlank public String phone;
+  }
   public static class RefreshRequest {
     @NotBlank public String refreshToken;
   }

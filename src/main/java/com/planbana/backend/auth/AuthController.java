@@ -1,5 +1,8 @@
 package com.planbana.backend.auth;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.auth.FirebaseToken;
 import com.planbana.backend.auth.dto.AuthDtos;
 import com.planbana.backend.security.JwtService;
 import com.planbana.backend.user.User;
@@ -7,6 +10,7 @@ import com.planbana.backend.user.UserRepository;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -94,6 +98,78 @@ public class AuthController {
     return ResponseEntity.ok(Map.of("refreshToken", refresh));
   }
 
+  @PostMapping("/login-firebase")
+  public ResponseEntity<?> loginWithFirebase(
+      @Valid @RequestBody AuthDtos.FirebaseLoginRequest req,
+      HttpServletResponse res) {
+    String phone;
+    try {
+      FirebaseToken token = FirebaseAuth.getInstance().verifyIdToken(req.firebaseIdToken);
+      phone = normalizePhone(FirebaseAuth.getInstance()
+          .getUser(token.getUid())
+          .getPhoneNumber());
+    } catch (FirebaseAuthException exception) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("error", "Firebase ID token is invalid or expired."));
+    }
+
+    if (phone == null || phone.isEmpty()) {
+      return ResponseEntity.badRequest().body(Map.of("error", "Firebase account has no phone number."));
+    }
+
+    User user = users.findByPhone(phone).orElse(null);
+    if (user == null) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(Map.of("error", "User not found. Please register first."));
+    }
+    if (Boolean.TRUE.equals(user.getDisabled())) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(Map.of("error", "Your account has been blocked. Please contact the administrator."));
+    }
+    if (user.getPasswordHash() == null || !encoder.matches(req.password, user.getPasswordHash())) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("error", "Invalid phone or password."));
+    }
+
+    if (!user.isPhoneVerified()) {
+      user.setPhoneVerified(true);
+      users.save(user);
+    }
+
+    String access = jwt.generateAccess(user.getPhone(), user.getRoles(), user.getTokenVersion());
+    String refresh = jwt.generateRefresh(user.getPhone());
+    Cookie cookie = new Cookie("access_token", access);
+    cookie.setPath("/");
+    cookie.setHttpOnly(true);
+    cookie.setSecure(true);
+    cookie.setAttribute("SameSite", "Lax");
+    res.addCookie(cookie);
+
+    return ResponseEntity.ok(Map.of(
+        "message", "Login successful",
+        "accessToken", access,
+        "refreshToken", refresh));
+  }
+
+  @PostMapping("/login-status")
+  public ResponseEntity<?> loginStatus(@Valid @RequestBody AuthDtos.LoginStatusRequest req) {
+    String phone = normalizePhone(req.phone);
+    if (phone == null || phone.isEmpty()) {
+      return ResponseEntity.badRequest().body(Map.of("status", "INVALID"));
+    }
+
+    User user = users.findByPhone(phone).orElse(null);
+    if (user == null) {
+      return ResponseEntity.ok(Map.of("status", "NOT_FOUND"));
+    }
+    if (Boolean.TRUE.equals(user.getDisabled())) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+          "status", "BLOCKED",
+          "message", "Your account has been blocked. Please contact the administrator."));
+    }
+    return ResponseEntity.ok(Map.of("status", "ACTIVE"));
+  }
+
   @PostMapping("/refresh")
   public ResponseEntity<?> refresh(@RequestBody AuthDtos.RefreshRequest req, HttpServletResponse res) {
     if (!jwt.validateToken(req.refreshToken)) {
@@ -128,6 +204,13 @@ public class AuthController {
 
   private String canonicalIdentifier(User user) {
     return user.getPhone() != null ? user.getPhone() : user.getEmail();
+  }
+
+  private String normalizePhone(String phone) {
+    if (phone == null) {
+      return null;
+    }
+    return phone.trim().replaceAll("\\s+", "").replaceAll("[^0-9]", "");
   }
 
   @PostMapping("/request-password-reset")
